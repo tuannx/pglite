@@ -32,6 +32,16 @@ await testEsmCjsAndDTC(async (importType) => {
       }
     })
 
+    it('preserves leading BOMs in text results and column names', async () => {
+      const value = '\ufeffvalue'
+      const result = await db.query('SELECT $1::text AS "\ufeffcolumn"', [
+        value,
+      ])
+
+      expect(result.rows).toEqual([{ '\ufeffcolumn': value }])
+      expect(result.fields[0].name).toBe('\ufeffcolumn')
+    })
+
     it('exec', async () => {
       await db.exec(`
       CREATE TABLE IF NOT EXISTS test (
@@ -607,6 +617,35 @@ await testEsmCjsAndDTC(async (importType) => {
       expect((await db.query('SELECT * FROM child')).rows).toEqual([
         { parent_id: 1 },
       ])
+    })
+
+    it('closes the transaction handle as soon as rollback starts', async () => {
+      await db.exec('CREATE TABLE rollback_boundary (id INT PRIMARY KEY)')
+
+      await db.transaction(async (tx) => {
+        await tx.query('INSERT INTO rollback_boundary VALUES (1)')
+        const rollback = tx.rollback()
+        const closed = tx.closed
+        const operations = Promise.allSettled([
+          tx.query('INSERT INTO rollback_boundary VALUES (2)'),
+          tx.exec('INSERT INTO rollback_boundary VALUES (3)'),
+          tx.sql`INSERT INTO rollback_boundary VALUES (4)`,
+          tx.rollback(),
+        ])
+
+        await rollback
+        expect(await operations).toEqual(
+          Array.from({ length: 4 }, () => ({
+            status: 'rejected',
+            reason: new Error('Transaction is closed'),
+          })),
+        )
+        expect(closed).toBe(true)
+      })
+
+      expect((await db.query('SELECT id FROM rollback_boundary')).rows).toEqual(
+        [],
+      )
     })
 
     it('rejects sql on closed transaction handles', async () => {
