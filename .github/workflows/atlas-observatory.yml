@@ -1,0 +1,29 @@
+name: GitHub Atlas Architecture Observatory
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+  pull-requests: write
+
+concurrency:
+  group: atlas-observatory-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  observatory:
+    uses: arcade-red-team/.github/.github/workflows/atlas-observatory-reusable.yml@main
+    with:
+      upstream-repo: "electric-sql/pglite"
+      source-path: "packages"
+      language: "typescript"
+      rulite-lang: "ts"
+      language-label: "TypeScript"
+      exclude-dirs: "docs,examples,perf,scripts"
